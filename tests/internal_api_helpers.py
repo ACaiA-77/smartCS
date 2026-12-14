@@ -39,8 +39,6 @@ MIGRATIONS = [
     # are unaffected; the Phase 5 tests that need pending_action now get it from
     # this list instead of depending on a previous run having created it.
     PYTHON_IMPL / "migrations" / "004_phase6_audit.sql",
-    # Milestone 3: allow pending_action type='tool' for Copilot external actions.
-    PYTHON_IMPL / "migrations" / "005_phase7_copilot_actions.sql",
 ]
 
 #: Test-only credentials. Never the production values; injected per-test via
@@ -196,7 +194,7 @@ def platform_database(database: str | None = None):
 async def build_app(
     *,
     tool_executor: Any = None,
-    execution_ledger: Any = None,
+    order_repository: Any = None,
     user_memory_service: Any = None,
 ) -> FastAPI:
     """A FastAPI app mounting the real internal router with real DB state."""
@@ -208,20 +206,19 @@ async def build_app(
     await database.initialize()
     app = FastAPI()
     app.include_router(internal_router)
-    app.state.platform_database = database
     app.state.platform_users = Users(database)
     app.state.platform_sessions = Sessions(database)
     app.state.tool_executor = tool_executor
-    app.state.execution_ledger = execution_ledger
+    app.state.order_repository = order_repository
     app.state.user_memory_service = user_memory_service
     return app
 
 
-def build_copilot_ledger(tmp_path: Path):
-    """Real SQLite ExecutionLedger for Copilot internal API tests."""
-    from tool_runtime.execution_ledger import ExecutionLedger
+def build_order_repository(tmp_path: Path):
+    """The real SQLite order repository, seeded with the demo dataset."""
+    from tool_runtime.order_repository import OrderRepository
 
-    return ExecutionLedger(str(tmp_path / "copilot.db"))
+    return OrderRepository(str(tmp_path / "orders.db"))
 
 
 async def build_user_memory_service():
@@ -252,25 +249,23 @@ def seed_memory_source_event(session_id: str, business_user_id: str, client_requ
 
 
 def build_tool_executor(tmp_path: Path):
-    """The real MCP server + ToolExecutor stack over isolated Copilot stores."""
-    from knowledge_engine import ObsidianVault, OntologyStore, WikiCompiler
-    from memory.long_term import LongTermMemory
-    from tool_runtime.execution_ledger import ExecutionLedger
+    """The real MCP server + ToolExecutor stack over a seeded temp SQLite DB."""
     from tool_runtime.mcp_server import MCPToolServer, create_default_tools
+    from tool_runtime.order_repository import OrderRepository
     from tool_runtime.tool_execution import ToolExecutor
+    from memory.long_term import LongTermMemory
+    from refunds.service import RefundService
+    from tickets.service import TicketService
 
-    vault = ObsidianVault(tmp_path / "vault")
-    ontology = OntologyStore(tmp_path / "ontology.sqlite")
-    wiki_compiler = WikiCompiler(vault, ontology)
-    ledger = ExecutionLedger(str(tmp_path / "copilot.db"))
+    repository = OrderRepository(str(tmp_path / "orders.db"))
     server = create_default_tools(
         MCPToolServer(),
         long_term_memory=LongTermMemory(embedding_dim=64),
-        vault=vault,
-        ontology=ontology,
-        wiki_compiler=wiki_compiler,
+        order_repository=repository,
+        refund_service=RefundService(repository),
+        ticket_service=TicketService(repository),
     )
-    return ToolExecutor(server, ledger=ledger), ledger
+    return ToolExecutor(server), repository
 
 
 def random_username(prefix: str) -> str:

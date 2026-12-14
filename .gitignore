@@ -30,7 +30,5 @@ knowledge_sources/review_samples.md
 *.log
 /test-results/
 
-# Generated local SQLite demo data and managed Copilot workspace
+# Generated local SQLite demo data
 data/*.db
-data/*.sqlite
-data/obsidian_vault/
