@@ -38,7 +38,7 @@ async function main(): Promise<void> {
   const db = createDatabase();
   const providerMode = resolveProviderMode();
   // Resolved once, at startup: an invalid value is a hard error before the
-  // port is bound rather than a surprise on the first write or session.
+  // port is bound rather than a surprise on the first write.
   const writeMode = resolveWriteMode();
 
   // Offline mode exists so a real OS process can be started, killed and
@@ -59,7 +59,7 @@ async function main(): Promise<void> {
       };
       const lastUser = [...context.messages]
         .reverse()
-        .find((m) => m.role === "user" && !textOf(m).startsWith("[Copilot 工作台上下文快照"));
+        .find((m) => m.role === "user" && !textOf(m).startsWith("[SmartCS 业务上下文快照"));
       const text =
         typeof lastUser?.content === "string"
           ? lastUser.content
